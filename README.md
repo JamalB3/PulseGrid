@@ -2,230 +2,265 @@
 
 ### AI-Assisted IoT Operations & Data Platform
 
-PulseGrid is a production-inspired IoT data platform for simulating, processing, and analyzing telemetry from connected devices across smart buildings.
+PulseGrid is a production-inspired IoT data engineering platform
+for simulating, processing, and analyzing telemetry from connected
+devices across smart buildings.
 
-The platform uses a **Bronze → Silver → Gold** data architecture to transform raw IoT events into validated, analytics-ready datasets for operational monitoring, data visualization, and future machine-learning workloads.
+The platform implements a Bronze → Silver → Gold Medallion
+architecture through both a local Python pipeline and a distributed
+Databricks lakehouse using Apache Spark, Delta Lake, and Unity Catalog.
 
-PulseGrid is being designed as more than an ETL pipeline. The long-term goal is an **AI-assisted operations center** capable of detecting anomalies, predicting equipment failures, analyzing energy consumption, and providing actionable recommendations to facility operators.
+Its long-term goal is to provide an AI-assisted operations center
+capable of detecting anomalies, predicting equipment failures,
+analyzing energy consumption, and supporting operational decisions.
 
-> **Project Status:** 🚧 Active development — the core telemetry pipeline, configuration system, structured logging, and analytics layers are operational. Cloud, dashboard, and AI capabilities are planned.
+> **Project Status:** Active development — local and Databricks
+> batch-processing pipelines implemented and validated.
+> BI dashboards and machine learning integration are planned.
+
+---
+
+## Project Highlights
+
+| Metric | Result |
+|---|---:|
+| Raw IoT events ingested | 761 |
+| Validated unique events | 673 |
+| Invalid events quarantined | 46 |
+| Duplicate occurrences removed | 42 |
+| Final acceptance rate | 88.44% |
+| Persistent Delta tables | 6 |
+| Local automated tests | 29 passing |
+
+The Databricks pipeline successfully passed its implemented
+end-to-end data quality and reconciliation checks using simulated
+IoT telemetry.
 
 ---
 
 ## Why PulseGrid?
 
-Modern smart buildings can generate enormous amounts of telemetry from temperature, humidity, occupancy, air-quality, and energy sensors. Raw sensor readings alone provide limited operational value.
+Modern smart buildings generate telemetry from temperature,
+humidity, occupancy, air-quality, and energy sensors.
 
-PulseGrid is designed to turn that telemetry into useful information through an end-to-end data pipeline:
+PulseGrid transforms these raw readings into structured,
+analytics-ready datasets that can support facility monitoring,
+energy analysis, and future predictive maintenance.
 
-**Raw telemetry → Data validation → Analytics → Operational insights → Predictive intelligence**
-
-The project is also designed to explore how IoT, data engineering, cloud computing, visualization, and machine learning can work together within a single scalable system.
+The project explores the engineering required before machine
+learning can be effectively applied, including ingestion,
+validation, storage, distributed processing, and analytics.
 
 ---
 
-## ✨ Current Features
+## Architecture
 
-- Configuration-driven IoT device simulation
-- Multi-floor smart-building model
-- Realistic temperature, humidity, energy, air-quality, and occupancy telemetry
-- Unique event IDs and timestamps
-- Bronze raw telemetry ingestion using JSONL
-- Silver data validation and cleaning
-- Invalid-event quarantine
-- Duplicate-event detection and removal
-- Parquet-based Silver and Gold storage
-- Room-level analytics and aggregations
+```mermaid
+flowchart TD
+    A[IoT Device Simulator] --> B[Raw JSONL Telemetry]
+    B --> C[Bronze Layer]
+    C --> D[Schema and Business Rule Validation]
+    D --> E[Rejected Event Quarantine]
+    D --> F[Deduplication]
+    F --> G[Silver Layer]
+    G --> H[Gold Analytics]
+    H --> I[Location Metrics]
+    H --> J[Hourly Metrics]
+    H --> K[Device Health]
+    I --> L[BI Dashboards - Planned]
+    J --> L
+    K --> L
+    G --> M[Machine Learning - Planned]
+    M --> N[AI Operations Assistant - Planned]
+```
+
+PulseGrid supports two processing implementations:
+
+| Layer | Local Pipeline | Databricks Lakehouse |
+|---|---|---|
+| Bronze | JSONL files | Delta table containing raw payloads |
+| Silver | Validated Parquet | Validated and deduplicated Delta table |
+| Quarantine | Rejected JSONL events | Rejected telemetry Delta table |
+| Gold | Aggregated Parquet | Three analytics-ready Delta tables |
+| Processing | Python and Pandas | Apache Spark and PySpark |
+| Validation | Pytest | PySpark assertions and reconciliation |
+
+---
+
+## Current Features
+
+### IoT Simulation
+
+- Configuration-driven device simulation
+- Multi-floor smart-building environment
+- Temperature, humidity, energy, air-quality, and occupancy telemetry
+- Unique event identifiers and UTC timestamps
+- Controlled anomaly and duplicate-event generation
+
+### Data Engineering
+
+- Bronze, Silver, and Gold Medallion architecture
+- Explicit telemetry schema validation
+- Required-field and sensor-range validation
+- Invalid-event quarantine with rejection reasons
+- Event-level deduplication
+- Data lineage metadata
+- Parquet and Delta Lake storage
+- Distributed PySpark transformations
+- UTC timestamp normalization
+
+### Analytics
+
+- Building and room-level metrics
+- Hourly telemetry aggregations
+- Energy-consumption metrics
 - Device-health monitoring
-- Bronze → Silver → Gold pipeline runner
-- Centralized structured logging
-- Console and persistent file logging
-- Git feature-branch and pull-request workflow
+- Temperature alerts
+- Historical device inactivity detection
+
+### Engineering and Reliability
+
+- Centralized configuration
+- Modular pipeline architecture
+- Structured console and file logging
+- Automated unit and integration testing
+- GitHub Actions continuous integration
+- Source-to-target data reconciliation
+- Persisted-table validation
 
 ---
 
----
+## Databricks Lakehouse
 
-## 🏗️ Architecture
+The Databricks implementation extends PulseGrid's local pipeline
+into a distributed lakehouse using Apache Spark, Delta Lake,
+and Unity Catalog.
 
-PulseGrid currently follows a Medallion-style data architecture with separate Bronze, Silver, and Gold layers.
+### Pipeline Validation Results
 
+| Validation Check | Observed Result |
+|---|---|
+| Required Silver columns | Passed |
+| Required-field null validation | Passed |
+| Duplicate Silver event IDs | 0 |
+| Tested Silver business-rule violations | 0 |
+| Missing quarantine rejection reasons | 0 |
+| Missing Silver events | 0 |
+| Unexpected Silver events | 0 |
+| Gold aggregation reconciliation | Passed |
+| Selected Gold business metrics | Passed |
 
-Configuration
-     │
-     ▼
-IoT Device Simulator
-     │
-     │ JSON telemetry
-     ▼
-┌─────────────────────┐
-│       BRONZE        │
-│     Raw JSONL       │
-└──────────┬──────────┘
-           │
-           │ Validation
-           │ Deduplication
-           │ Data quality checks
-           ▼
-┌─────────────────────┐
-│       SILVER        │
-│  Validated Parquet  │
-└──────────┬──────────┘
-           │
-           │ Aggregation
-           │ Device health
-           │ Operational metrics
-           ▼
-┌─────────────────────┐
-│        GOLD         │
-│ Analytics Parquet   │
-└──────────┬──────────┘
-           │
-           ▼
-     Analytics Layer
-           │
-     ┌─────┴─────┐
-     ▼           ▼
- Dashboards      ML
- (planned)    (planned)
-                   │
-                   ▼
-          AI Operations Assistant
-                (planned)
+All 761 Bronze records were accounted for:
 
+761 raw events = 673 accepted + 46 rejected + 42 duplicate copies
 
-Data Layers
-
-Bronze — Raw Telemetry
-
-Stores telemetry exactly as it arrives from simulated IoT devices. JSONL preserves individual events before downstream transformations occur.
-
-Silver — Validated Telemetry
-
-Validates required fields and acceptable sensor ranges, quarantines invalid records, removes duplicate events, and produces clean Parquet datasets.
-
-Gold — Analytics
-
-Transforms validated telemetry into business-oriented datasets including room-level metrics, hourly metrics, and device-health information.
+For notebook execution instructions, table definitions,
+implementation details, and current limitations, see the
+[Databricks Integration Documentation](databricks/README.md).
 
 ---
 
-### Motivation
+## Technology Stack
 
-I chose to build PulseGrid because I wanted to explore how machine learning can be combined with IoT telemetry to make useful predictions from real-world sensor data.
+### Implemented
 
-Rather than simply collecting and displaying sensor readings, my goal is to build a platform that can eventually use those readings to identify patterns, anticipate potential problems, and help operators make better-informed decisions.
-
-Building the project end-to-end also allows me to explore the engineering required before machine learning can be useful — from telemetry generation and data quality to scalable processing, analytics, visualization, and eventually predictive models.
-
----
-
-## 🛠️ Technology Stack
-
-### Currently Implemented
-
-- **Python** — simulation, ETL, configuration, and application logic
-
-- **Pandas** — telemetry transformation and aggregation
-
-- **PyArrow / Parquet** — efficient columnar data storage
-
-- **JSON / JSONL** — configuration and raw telemetry
-
-- **Python Logging** — structured application logging
-
-- **Git & GitHub** — version control, feature branches, and pull requests
-
-- **Pytest** — automated unit and integration testing
+| Technology | Purpose |
+|---|---|
+| Python | Simulation, processing, and application logic |
+| SQL | Data querying and table management |
+| Pandas | Local telemetry transformation |
+| Apache Spark / PySpark | Distributed data processing |
+| Databricks | Cloud lakehouse environment |
+| Delta Lake | Transactional table storage |
+| Unity Catalog | Data organization and governance |
+| PyArrow / Parquet | Columnar storage |
+| JSON / JSONL | Configuration and raw telemetry |
+| Pytest | Automated testing |
+| Git / GitHub | Version control and collaboration |
+| GitHub Actions | Continuous integration |
 
 ### Planned
 
-- **Apache Spark** — distributed telemetry processing
-
-- **Azure IoT Hub** — cloud IoT ingestion
-
-- **Azure Data Lake Storage** — cloud-based Bronze/Silver/Gold storage
-
-- **Power BI** — operational analytics and visualization
-
-- **Docker** — containerized deployment
-
-- **GitHub Actions** — CI/CD and automated testing
-
-- **Machine Learning** — anomaly detection and predictive maintenance
-
-- **AI Operations Assistant** — natural-language operational insights and recommendations
+- Power BI
+- Azure IoT Hub
+- Azure Data Lake Storage
+- Docker
+- Machine learning and predictive maintenance
+- AI-assisted operational recommendations
 
 ---
 
-## 📁 Project Structure
+## Project Structure
 
+```text
 PulseGrid/
+├── .github/
+│   └── workflows/
 ├── config/
 │   ├── buildings.json
 │   ├── device_templates.json
 │   └── simulation.json
-│
 ├── data/
-│   ├── bronze/          # Raw telemetry
-│   ├── silver/          # Validated telemetry
-│   └── gold/            # Analytics-ready datasets
-│
+│   ├── bronze/
+│   ├── silver/
+│   └── gold/
+├── databricks/
+│   ├── notebooks/
+│   │   ├── 00_setup.py
+│   │   ├── 01_bronze_ingestion.py
+│   │   ├── 02_silver_processing.py
+│   │   ├── 03_gold_analytics.py
+│   │   └── 04_pipeline_validation.py
+│   └── README.md
 ├── logs/
-│   └── pulsegrid.log
-│
 ├── src/
-│   ├── analytics/       # Gold-layer aggregations
-│   ├── core/            # Configuration, logging, pipeline runner
-│   ├── generator/       # IoT device simulation
-│   └── processing/      # Silver-layer validation and cleaning
-│
-├── tests/               # Automated tests (planned)
-│
+│   ├── analytics/
+│   ├── core/
+│   ├── generator/
+│   └── processing/
+├── tests/
 ├── .gitignore
+├── pytest.ini
 ├── README.md
 └── requirements.txt
-
-The codebase separates simulation, processing, analytics, and shared application services so that each component has a focused responsibility.
+```
 
 ---
 
-## 📊 Telemetry Schema
-
-Each simulated IoT event contains operational and location information such as:
+## Telemetry Schema
 
 | Field | Description |
 |---|---|
-| `event_id` | Unique identifier for the telemetry event |
+| `event_id` | Unique telemetry event identifier |
 | `device_id` | Unique sensor identifier |
 | `building_id` | Building identifier |
-| `building` | Human-readable building name |
+| `building` | Building name |
 | `floor` | Floor number |
-| `room_id` | Unique room identifier |
-| `room` | Human-readable room name |
+| `room_id` | Room identifier |
+| `room` | Room name |
 | `room_type` | Type of monitored space |
 | `timestamp` | UTC event timestamp |
-| `temperature` | Temperature reading |
-| `humidity` | Relative humidity reading |
+| `temperature` | Temperature reading in Fahrenheit |
+| `humidity` | Relative humidity |
 | `energy_usage` | Simulated energy consumption |
-| `air_quality` | Air-quality reading |
-| `occupancy` | Number of occupants detected |
-
-The simulator can intentionally introduce invalid values and duplicate events, allowing the Silver layer to exercise realistic data-quality and deduplication workflows.
+| `air_quality` | Simulated air-quality reading |
+| `occupancy` | Detected number of occupants |
 
 ---
 
-## 🚀 Getting Started
+## Getting Started
 
 ### Prerequisites
 
 - Python 3.13+
 - Git
 
+The local pipeline can run independently of Databricks.
+
 ### Clone the Repository
 
 ```bash
-git clone git@github.com:JamalB3/PulseGrid.git
+git clone https://github.com/JamalB3/PulseGrid.git
 cd PulseGrid
 ```
 
@@ -248,128 +283,168 @@ pip install -r requirements.txt
 PYTHONPATH=src python -m generator.device_simulator
 ```
 
-Press `Control + C` when enough telemetry has been generated.
+Press Control + C when enough telemetry has been generated.
 
-Raw events are written to the Bronze layer.
+Raw telemetry is written to the local Bronze layer.
 
-### Run the Data Pipeline
+### Execute the Local Pipeline
 
 ```bash
 PYTHONPATH=src python -m core.pipeline_runner
 ```
 
-The runner processes existing Bronze telemetry through:
+The pipeline validates telemetry, removes duplicates, quarantines
+invalid records, and generates analytics-ready Gold datasets.
 
-```text
-Bronze
-   ↓
-Validation & Deduplication
-   ↓
-Silver
-   ↓
-Aggregation & Device Health
-   ↓
-Gold
-```
-
-Application activity is written to both the console and:
+Application logs are written to the console and:
 
 ```text
 logs/pulsegrid.log
 ```
 
+### Execute the Databricks Pipeline
+
+Follow the
+[Databricks Integration Documentation](databricks/README.md).
+
 ---
 
-## 🧪 Testing
+## Automated Testing
 
-PulseGrid uses Pytest for automated unit and integration testing.
+PulseGrid currently has 29 passing local Pytest tests covering:
 
-The current test suite validates:
-
-- Configuration-driven device generation
-- Required device schema fields
-- Unique device identifiers
-- Telemetry event structure
-- Sensor values against configured ranges
+- Device configuration and loading
+- Telemetry generation
+- Event identifier uniqueness
+- Configured sensor ranges
 - Controlled anomaly generation
-- Protection against mutation during anomaly injection
-- Silver-layer data validation
-- Invalid telemetry rejection
-- Duplicate-event handling
-- Bronze-to-Silver integration behavior
+- Original-event preservation during anomaly injection
+- Silver validation and deduplication
+- Bronze-to-Silver integration
+- Gold location and hourly aggregations
+- Device-health calculations
+- Temperature-alert detection
 
-### Run the Test Suite
-
-From the project root with the virtual environment activated:
+Run the test suite:
 
 ```bash
-PYTHONPATH=src python -m pytest -v
+python -m pytest -v
 ```
 
-The tests are isolated from production data where appropriate. Integration tests use Pytest temporary directories to create disposable test data without modifying the project's actual Bronze, Silver, or Gold datasets.
+GitHub Actions provides continuous integration for the local test
+suite. Databricks validation is executed separately through
+the pipeline validation notebook.
 
 ---
 
-## 🧠 Engineering Decisions
+## Engineering Decisions
 
-### Configuration-Driven Architecture
+### Medallion Architecture
 
-Building layouts, room behavior, and simulation settings are stored outside the application logic. This allows the simulated environment to change without modifying the core Python code.
+Separating raw, validated, and analytics-ready data preserves
+the original telemetry while improving its quality and usability
+at each processing stage.
 
-### Medallion Data Architecture
+### Configuration-Driven Design
 
-PulseGrid separates raw, validated, and analytics-ready data into Bronze, Silver, and Gold layers. This preserves raw telemetry while allowing downstream consumers to work with increasingly refined datasets.
+Building layouts, simulation settings, and device behavior are
+maintained outside application logic to improve flexibility.
 
-### Parquet for Processed Data
+### Data Quality and Quarantine
 
-Silver and Gold datasets use Parquet rather than JSONL because columnar storage is better suited to analytical workloads and provides a natural path toward larger-scale processing with tools such as Apache Spark.
+Invalid records are preserved with rejection reasons rather
+than silently discarded. This supports auditing, debugging,
+and investigation of recurring sensor problems.
 
-### Centralized Logging
+### Event-Level Deduplication
 
-Application components share a centralized logging configuration that writes to both the console and persistent log files. Log levels distinguish routine application behavior from warnings and failures.
+Telemetry is deduplicated using event_id rather than device_id,
+preserving legitimate historical readings from each device.
 
-### Modular Pipeline
+### Delta Lake
 
-Simulation, validation, analytics, configuration, and logging are separated into focused modules. This makes individual components easier to test, maintain, and eventually replace with cloud-based implementations.
+The Databricks implementation uses Delta tables for transactional
+storage, table history, and reliable batch table replacement.
+
+### Data Reconciliation
+
+The validation notebook checks record accounting, event identity,
+aggregation groups, and selected business metrics after data
+has been persisted.
+
+### Batch Processing
+
+The current Databricks implementation uses an initial Bronze
+load followed by full-refresh Silver and Gold processing.
+Incremental ingestion and MERGE-based processing remain
+future enhancements.
 
 ---
 
-## 🗺️ Roadmap
+## Roadmap
 
 ### Phase 1 — Data Engineering Foundation
+
 - [x] IoT telemetry simulator
 - [x] Bronze raw-data layer
 - [x] Silver validation and deduplication
-- [x] Gold analytics layer
+- [x] Gold analytics
 - [x] Configuration-driven device generation
 - [x] Structured logging
 - [x] Pipeline runner
 - [x] Automated testing
 
 ### Phase 2 — Platform Engineering
-- [ ] Docker containerization
-- [ ] GitHub Actions CI/CD
-- [ ] Improved command-line interface
-- [ ] Data-quality reporting
 
-### Phase 3 — Scale & Cloud
-- [ ] Multi-building simulation
-- [ ] Large-scale device generation
-- [ ] Apache Spark processing
+- [x] GitHub Actions continuous integration
+- [x] Batch data-quality reporting
+- [ ] Docker containerization
+- [ ] Workflow orchestration
+- [ ] Automated alerting
+
+### Phase 3 — Distributed Processing and Cloud
+
+- [x] Databricks lakehouse integration
+- [x] Apache Spark processing
+- [x] Delta Lake tables
+- [x] Unity Catalog integration
+- [x] End-to-end pipeline reconciliation
+- [ ] Incremental and streaming ingestion
+- [ ] Delta MERGE processing
+- [ ] Large-scale performance testing
 - [ ] Azure IoT Hub ingestion
-- [ ] Azure Data Lake Storage
+- [ ] Azure Data Lake Storage integration
 
 ### Phase 4 — Visualization
-- [ ] Operations dashboard
+
+- [ ] Power BI operations dashboard
 - [ ] Building and room drill-down
 - [ ] Energy-consumption analysis
 - [ ] Device-health visualization
 - [ ] Alert monitoring
 
-### Phase 5 — Machine Learning & AI
+### Phase 5 — Machine Learning and AI
+
 - [ ] Anomaly detection
 - [ ] Energy forecasting
 - [ ] Predictive maintenance
 - [ ] Explainable predictions
 - [ ] AI-assisted operational recommendations
-- [ ] Natural-language PulseGrid assistant
+
+---
+
+## Author
+
+**Jamal Bradshaw**
+
+B.S. in Computer Science
+
+M.S. in Applied AI & IoT — Florida International University
+(In Progress)
+
+Microsoft Certified: Azure Data Fundamentals (DP-900)
+
+Microsoft Certified: Azure AI Fundamentals (AI-900)
+
+- [Portfolio](https://jamalb3.github.io/)
+- [GitHub](https://github.com/JamalB3)
