@@ -14,6 +14,12 @@ DEVICE_HEALTH_TABLE = f"{CATALOG}.{SCHEMA}.gold_device_health"
 
 spark.sql("SET TIME ZONE 'UTC'")
 
+dbutils.widgets.text("pipeline_run_id", "")
+
+pipeline_run_id = dbutils.widgets.get(
+    "pipeline_run_id"
+).strip()
+
 # COMMAND ----------
 
 tables = {
@@ -335,9 +341,21 @@ bronze_count = record_counts["bronze"]
 silver_count = record_counts["silver"]
 rejected_count = record_counts["rejected"]
 
-acceptance_rate = silver_count / bronze_count * 100
-rejection_rate = rejected_count / bronze_count * 100
-duplicate_rate = duplicate_occurrences / bronze_count * 100
+def calculate_rate(count, total):
+    if total == 0:
+        return None
+
+    return count / total * 100
+
+def format_rate(rate):
+    if rate is None:
+        return "N/A"
+
+    return f"{rate:.2f}%"
+
+acceptance_rate = calculate_rate(silver_count, bronze_count)
+rejection_rate = calculate_rate(rejected_count, bronze_count)
+duplicate_rate = calculate_rate(duplicate_occurrences, bronze_count)
 
 print("=" * 50)
 print("PULSEGRID - PIPELINE VALIDATION REPORT")
@@ -350,9 +368,9 @@ print(f"Duplicates removed:   {duplicate_occurrences}")
 
 print("-" * 50)
 
-print(f"Acceptance rate:      {acceptance_rate:.2f}%")
-print(f"Rejection rate:       {rejection_rate:.2f}%")
-print(f"Duplicate rate:       {duplicate_rate:.2f}%")
+print(f"Acceptance rate:      {format_rate(acceptance_rate)}")
+print(f"Rejection rate:       {format_rate(rejection_rate)}")
+print(f"Duplicate rate:       {format_rate(duplicate_rate)}")
 
 print("-" * 50)
 
@@ -363,5 +381,108 @@ print(f"Gold health rows:     {record_counts['device_health']}")
 print("=" * 50)
 print("STATUS: ALL IMPLEMENTED VALIDATION CHECKS PASSED")
 print("=" * 50)
+
+# COMMAND ----------
+
+assert calculate_rate(80, 100) == 80.0
+assert calculate_rate(0, 100) == 0.0
+assert calculate_rate(0, 0) is None
+
+assert format_rate(80.0) == "80.00%"
+assert format_rate(0.0) == "0.00%"
+assert format_rate(None) == "N/A"
+
+print("All 6 rate calculation and formatting tests passed!")
+
+# COMMAND ----------
+
+QUALITY_METRICS_TABLE = f"{CATALOG}.{SCHEMA}.pipeline_quality_metrics"
+
+spark.sql(f"""
+    CREATE TABLE IF NOT EXISTS {QUALITY_METRICS_TABLE} (
+        run_id STRING,
+        run_timestamp TIMESTAMP,
+        bronze_count BIGINT,
+        silver_count BIGINT,
+        rejected_count BIGINT,
+        duplicate_count BIGINT,
+        acceptance_rate DOUBLE,
+        rejection_rate DOUBLE,
+        duplicate_rate DOUBLE,
+        reconciliation_rate DOUBLE,
+        validation_status STRING
+    )
+    USING DELTA
+""")
+
+print(f"Quality metrics table ready: {QUALITY_METRICS_TABLE}")
+
+# COMMAND ----------
+
+from uuid import uuid4
+from datetime import datetime, timezone
+
+run_id = pipeline_run_id or str(uuid4())
+run_timestamp = datetime.now(timezone.utc)
+
+reconciliation_rate = calculate_rate(
+    silver_count + rejected_count + duplicate_occurrences,
+    bronze_count
+)
+
+quality_record = [(
+    run_id,
+    run_timestamp,
+    bronze_count,
+    silver_count,
+    rejected_count,
+    duplicate_occurrences,
+    acceptance_rate,
+    rejection_rate,
+    duplicate_rate,
+    reconciliation_rate,
+    "PASSED"
+)]
+
+quality_schema = spark.table(QUALITY_METRICS_TABLE).schema
+
+quality_metrics_df = spark.createDataFrame(
+    quality_record,
+    schema=quality_schema
+)
+
+display(quality_metrics_df)
+
+# COMMAND ----------
+
+quality_metrics_df.createOrReplaceTempView(
+    "incoming_quality_metrics"
+)
+
+spark.sql(f"""
+    MERGE INTO {QUALITY_METRICS_TABLE} AS target
+    USING incoming_quality_metrics AS source
+    ON target.run_id = source.run_id
+
+    WHEN MATCHED THEN
+        UPDATE SET *
+
+    WHEN NOT MATCHED THEN
+        INSERT *
+""")
+
+print("Quality metrics successfully merged!")
+
+# COMMAND ----------
+
+quality_history_df = spark.table(QUALITY_METRICS_TABLE)
+
+print(f"Total recorded runs: {quality_history_df.count()}")
+
+display(
+    quality_history_df.orderBy(
+        F.desc("run_timestamp")
+    )
+)
 
 # COMMAND ----------

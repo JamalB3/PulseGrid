@@ -16,21 +16,26 @@ analyzing energy consumption, and supporting operational decisions.
 
 > **Project Status:** Active development — local and Databricks
 > batch-processing pipelines implemented and validated.
-> BI dashboards and machine learning integration are planned.
+> Historical data quality monitoring and pipeline health
+> classification implemented. Power BI dashboards are in
+> development, with machine learning integration planned.
 
 ---
 
 ## Project Highlights
 
-| Metric | Result |
-|---|---:|
-| Raw IoT events ingested | 761 |
-| Validated unique events | 673 |
-| Invalid events quarantined | 46 |
-| Duplicate occurrences removed | 42 |
-| Final acceptance rate | 88.44% |
-| Persistent Delta tables | 6 |
-| Local automated tests | 29 passing |
+| Metric                         |     Result |
+| ------------------------------ | ---------: |
+| Raw IoT events ingested        |        761 |
+| Validated unique events        |        673 |
+| Invalid events quarantined     |         46 |
+| Duplicate occurrences removed  |         42 |
+| Final acceptance rate          |     88.44% |
+| Persistent Delta tables        |          7 |
+| Local automated tests          | 29 passing |
+| Data quality monitoring checks |  3 passing |
+| Pipeline reconciliation rate   |       100% |
+| Overall data quality health    |    WARNING |
 
 The Databricks pipeline successfully passed its implemented
 end-to-end data quality and reconciliation checks using simulated
@@ -76,14 +81,14 @@ flowchart TD
 
 PulseGrid supports two processing implementations:
 
-| Layer | Local Pipeline | Databricks Lakehouse |
-|---|---|---|
-| Bronze | JSONL files | Delta table containing raw payloads |
-| Silver | Validated Parquet | Validated and deduplicated Delta table |
-| Quarantine | Rejected JSONL events | Rejected telemetry Delta table |
-| Gold | Aggregated Parquet | Three analytics-ready Delta tables |
-| Processing | Python and Pandas | Apache Spark and PySpark |
-| Validation | Pytest | PySpark assertions and reconciliation |
+| Layer      | Local Pipeline        | Databricks Lakehouse                   |
+| ---------- | --------------------- | -------------------------------------- |
+| Bronze     | JSONL files           | Delta table containing raw payloads    |
+| Silver     | Validated Parquet     | Validated and deduplicated Delta table |
+| Quarantine | Rejected JSONL events | Rejected telemetry Delta table         |
+| Gold       | Aggregated Parquet    | Three analytics-ready Delta tables     |
+| Processing | Python and Pandas     | Apache Spark and PySpark               |
+| Validation | Pytest                | PySpark assertions and reconciliation  |
 
 ---
 
@@ -127,6 +132,12 @@ PulseGrid supports two processing implementations:
 - GitHub Actions continuous integration
 - Source-to-target data reconciliation
 - Persisted-table validation
+- Persistent pipeline quality metrics
+- Parameterized pipeline run identifiers
+- Idempotent quality-metrics writes using Delta MERGE
+- Configurable data quality thresholds
+- Severity-based pipeline health classification
+- Historical quality trend analysis using Spark window functions
 
 ---
 
@@ -138,21 +149,53 @@ and Unity Catalog.
 
 ### Pipeline Validation Results
 
-| Validation Check | Observed Result |
-|---|---|
-| Required Silver columns | Passed |
-| Required-field null validation | Passed |
-| Duplicate Silver event IDs | 0 |
-| Tested Silver business-rule violations | 0 |
-| Missing quarantine rejection reasons | 0 |
-| Missing Silver events | 0 |
-| Unexpected Silver events | 0 |
-| Gold aggregation reconciliation | Passed |
-| Selected Gold business metrics | Passed |
+| Validation Check                       | Observed Result |
+| -------------------------------------- | --------------- |
+| Required Silver columns                | Passed          |
+| Required-field null validation         | Passed          |
+| Duplicate Silver event IDs             | 0               |
+| Tested Silver business-rule violations | 0               |
+| Missing quarantine rejection reasons   | 0               |
+| Missing Silver events                  | 0               |
+| Unexpected Silver events               | 0               |
+| Gold aggregation reconciliation        | Passed          |
+| Selected Gold business metrics         | Passed          |
 
 All 761 Bronze records were accounted for:
 
 761 raw events = 673 accepted + 46 rejected + 42 duplicate copies
+
+### Data Quality Monitoring
+
+PulseGrid persists pipeline quality metrics in a dedicated
+Delta table, enabling historical comparisons and operational
+monitoring across recorded pipeline runs.
+
+Each recorded run is evaluated against configurable quality
+thresholds.
+
+| Quality Metric      | Threshold | Observed Result | Status  |
+| ------------------- | --------: | --------------: | ------- |
+| Acceptance rate     |    >= 85% |          88.44% | PASSED  |
+| Rejection rate      |     <= 5% |           6.04% | WARNING |
+| Duplicate rate      |     <= 5% |           5.52% | WARNING |
+| Reconciliation rate |      100% |            100% | PASSED  |
+
+The overall pipeline health is classified using the following
+severity hierarchy:
+
+FAILED > WARNING > UNKNOWN > HEALTHY
+
+Historical trend analysis uses Spark window functions and LAG
+to calculate percentage-point changes in acceptance, rejection,
+and duplicate rates between consecutive recorded runs.
+
+Delta MERGE prevents duplicate quality-metrics records when
+a stable pipeline run identifier is reused.
+
+Pipeline validation and data quality monitoring are treated
+as separate concerns: a pipeline can successfully process
+and reconcile its data while still producing quality warnings.
 
 For notebook execution instructions, table definitions,
 implementation details, and current limitations, see the
@@ -164,20 +207,20 @@ implementation details, and current limitations, see the
 
 ### Implemented
 
-| Technology | Purpose |
-|---|---|
-| Python | Simulation, processing, and application logic |
-| SQL | Data querying and table management |
-| Pandas | Local telemetry transformation |
-| Apache Spark / PySpark | Distributed data processing |
-| Databricks | Cloud lakehouse environment |
-| Delta Lake | Transactional table storage |
-| Unity Catalog | Data organization and governance |
-| PyArrow / Parquet | Columnar storage |
-| JSON / JSONL | Configuration and raw telemetry |
-| Pytest | Automated testing |
-| Git / GitHub | Version control and collaboration |
-| GitHub Actions | Continuous integration |
+| Technology             | Purpose                                       |
+| ---------------------- | --------------------------------------------- |
+| Python                 | Simulation, processing, and application logic |
+| SQL                    | Data querying and table management            |
+| Pandas                 | Local telemetry transformation                |
+| Apache Spark / PySpark | Distributed data processing                   |
+| Databricks             | Cloud lakehouse environment                   |
+| Delta Lake             | Transactional table storage                   |
+| Unity Catalog          | Data organization and governance              |
+| PyArrow / Parquet      | Columnar storage                              |
+| JSON / JSONL           | Configuration and raw telemetry               |
+| Pytest                 | Automated testing                             |
+| Git / GitHub           | Version control and collaboration             |
+| GitHub Actions         | Continuous integration                        |
 
 ### Planned
 
@@ -210,7 +253,8 @@ PulseGrid/
 │   │   ├── 01_bronze_ingestion.py
 │   │   ├── 02_silver_processing.py
 │   │   ├── 03_gold_analytics.py
-│   │   └── 04_pipeline_validation.py
+│   │   ├── 04_pipeline_validation.py
+│   │   └── 05_data_quality_monitoring.py
 │   └── README.md
 ├── logs/
 ├── src/
@@ -229,22 +273,22 @@ PulseGrid/
 
 ## Telemetry Schema
 
-| Field | Description |
-|---|---|
-| `event_id` | Unique telemetry event identifier |
-| `device_id` | Unique sensor identifier |
-| `building_id` | Building identifier |
-| `building` | Building name |
-| `floor` | Floor number |
-| `room_id` | Room identifier |
-| `room` | Room name |
-| `room_type` | Type of monitored space |
-| `timestamp` | UTC event timestamp |
-| `temperature` | Temperature reading in Fahrenheit |
-| `humidity` | Relative humidity |
-| `energy_usage` | Simulated energy consumption |
-| `air_quality` | Simulated air-quality reading |
-| `occupancy` | Detected number of occupants |
+| Field          | Description                       |
+| -------------- | --------------------------------- |
+| `event_id`     | Unique telemetry event identifier |
+| `device_id`    | Unique sensor identifier          |
+| `building_id`  | Building identifier               |
+| `building`     | Building name                     |
+| `floor`        | Floor number                      |
+| `room_id`      | Room identifier                   |
+| `room`         | Room name                         |
+| `room_type`    | Type of monitored space           |
+| `timestamp`    | UTC event timestamp               |
+| `temperature`  | Temperature reading in Fahrenheit |
+| `humidity`     | Relative humidity                 |
+| `energy_usage` | Simulated energy consumption      |
+| `air_quality`  | Simulated air-quality reading     |
+| `occupancy`    | Detected number of occupants      |
 
 ---
 
@@ -401,6 +445,11 @@ future enhancements.
 - [ ] Docker containerization
 - [ ] Workflow orchestration
 - [ ] Automated alerting
+- [x] Persistent pipeline quality metrics
+- [x] Configurable quality thresholds
+- [x] Pipeline health classification
+- [x] Historical data quality monitoring
+- [ ] Failed-run metrics persistence
 
 ### Phase 3 — Distributed Processing and Cloud
 
@@ -410,7 +459,8 @@ future enhancements.
 - [x] Unity Catalog integration
 - [x] End-to-end pipeline reconciliation
 - [ ] Incremental and streaming ingestion
-- [ ] Delta MERGE processing
+- [x] Delta MERGE for pipeline quality metrics
+- [ ] Incremental telemetry processing using Delta MERGE
 - [ ] Large-scale performance testing
 - [ ] Azure IoT Hub ingestion
 - [ ] Azure Data Lake Storage integration

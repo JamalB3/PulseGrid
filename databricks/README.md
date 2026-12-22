@@ -18,6 +18,12 @@ and validated using simulated IoT telemetry.
 - [x] Gold analytics and device-health metrics
 - [x] Persisted-table validation
 - [x] End-to-end data reconciliation
+- [x] Persistent pipeline quality metrics
+- [x] Run-level Delta MERGE persistence
+- [x] Configurable data quality thresholds
+- [x] Pipeline health classification
+- [x] Historical data quality trend analysis
+- [x] Monitoring integrity checks
 - [ ] Incremental ingestion
 - [ ] Workflow orchestration
 - [ ] BI dashboard integration
@@ -41,6 +47,10 @@ flowchart TD
     H --> K
     I --> K
     J --> K
+    K --> L[Pipeline Quality Metrics Delta Table]
+    L --> M[Data Quality Monitoring]
+    M --> N[Pipeline Health Classification]
+    M --> O[Historical Quality Trends]
 ```
 
 ## Environment
@@ -54,11 +64,11 @@ flowchart TD
 
 ### Unity Catalog Configuration
 
-| Resource | Value |
-|---|---|
-| Catalog | workspace |
-| Schema | pulsegrid |
-| Volume | raw_telemetry |
+| Resource | Value         |
+| -------- | ------------- |
+| Catalog  | workspace     |
+| Schema   | pulsegrid     |
+| Volume   | raw_telemetry |
 
 Raw telemetry location:
 
@@ -71,13 +81,14 @@ workspaces.
 
 ## Notebook Execution Order
 
-| Notebook | Responsibility |
-|---|---|
-| 00_setup.py | Initialize catalog resources |
-| 01_bronze_ingestion.py | Ingest raw JSONL telemetry |
-| 02_silver_processing.py | Parse, validate, quarantine, and deduplicate |
-| 03_gold_analytics.py | Generate business-ready aggregations |
-| 04_pipeline_validation.py | Validate persisted tables and reconcile data |
+| Notebook                      | Responsibility                                                                       |
+| ----------------------------- | ------------------------------------------------------------------------------------ |
+| 00_setup.py                   | Initialize catalog resources                                                         |
+| 01_bronze_ingestion.py        | Ingest raw JSONL telemetry                                                           |
+| 02_silver_processing.py       | Parse, validate, quarantine, and deduplicate                                         |
+| 03_gold_analytics.py          | Generate business-ready aggregations                                                 |
+| 04_pipeline_validation.py     | Validate persisted tables and reconcile data                                         |
+| 05_data_quality_monitoring.py | Evaluate quality thresholds, classify pipeline health, and analyze historical trends |
 
 ### Execution Instructions
 
@@ -89,6 +100,8 @@ workspaces.
 6. Run `03_gold_analytics.py`.
 7. Run `04_pipeline_validation.py`.
 8. Review the generated pipeline validation report.
+9. Run `05_data_quality_monitoring.py`.
+10. Review pipeline health, quality warnings, and historical trends.
 
 The Bronze notebook initializes the table once and does not
 overwrite an existing Bronze table.
@@ -98,16 +111,17 @@ table replacement for the existing Bronze dataset.
 
 ## Persistent Delta Tables
 
-All six tables are stored within `workspace.pulsegrid`.
+All seven tables are stored within `workspace.pulsegrid`.
 
-| Table | Purpose | Observed Rows |
-|---|---|---:|
-| bronze_telemetry | Raw telemetry and ingestion metadata | 761 |
-| silver_telemetry | Validated unique telemetry | 673 |
-| rejected_telemetry | Invalid events and rejection reasons | 46 |
-| gold_location_metrics | Room-level analytics | 5 |
-| gold_hourly_metrics | Hourly room-level analytics | 10 |
-| gold_device_health | Device-location health metrics | 5 |
+| Table                    | Purpose                                                 | Observed Rows |
+| ------------------------ | ------------------------------------------------------- | ------------: |
+| bronze_telemetry         | Raw telemetry and ingestion metadata                    |           761 |
+| silver_telemetry         | Validated unique telemetry                              |           673 |
+| rejected_telemetry       | Invalid events and rejection reasons                    |            46 |
+| gold_location_metrics    | Room-level analytics                                    |             5 |
+| gold_hourly_metrics      | Hourly room-level analytics                             |            10 |
+| gold_device_health       | Device-location health metrics                          |             5 |
+| pipeline_quality_metrics | Historical run-level quality and reconciliation metrics |             2 |
 
 The row counts describe the observed validation dataset.
 They are not hardcoded pipeline requirements.
@@ -119,11 +133,11 @@ downstream transformations.
 
 ### Bronze Schema
 
-| Column | Data Type | Responsibility |
-|---|---|---|
-| raw_payload | STRING | Original JSON telemetry message |
-| source_file | STRING | Source ingestion location |
-| ingested_at | TIMESTAMP | Ingestion timestamp |
+| Column      | Data Type | Responsibility                  |
+| ----------- | --------- | ------------------------------- |
+| raw_payload | STRING    | Original JSON telemetry message |
+| source_file | STRING    | Source ingestion location       |
+| ingested_at | TIMESTAMP | Ingestion timestamp             |
 
 The original payload is retained to support auditing,
 debugging, traceability, and reprocessing.
@@ -152,16 +166,16 @@ structured, validated records.
 
 ### Business Rules
 
-| Field | Validation Rule |
-|---|---|
-| Required fields | Present and non-null |
-| Required string fields | Non-blank |
-| Timestamp | Valid timestamp |
-| Temperature | 50–120 degrees Fahrenheit |
-| Humidity | 0–100 percent |
-| Energy usage | Finite and non-negative |
-| Air quality | 0–500 |
-| Occupancy | Non-negative integer |
+| Field                  | Validation Rule           |
+| ---------------------- | ------------------------- |
+| Required fields        | Present and non-null      |
+| Required string fields | Non-blank                 |
+| Timestamp              | Valid timestamp           |
+| Temperature            | 50–120 degrees Fahrenheit |
+| Humidity               | 0–100 percent             |
+| Energy usage           | Finite and non-negative   |
+| Air quality            | 0–500                     |
+| Occupancy              | Non-negative integer      |
 
 These ranges are specific to the simulated PulseGrid dataset
 and are configurable design assumptions rather than universal
@@ -174,12 +188,12 @@ their original payload, ingestion metadata, and a rejection reason.
 
 The observed rejection distribution was:
 
-| Rejection Reason | Records |
-|---|---:|
-| Missing required field | 26 |
-| Invalid energy usage | 12 |
-| Out-of-range temperature | 8 |
-| Total | 46 |
+| Rejection Reason         | Records |
+| ------------------------ | ------: |
+| Missing required field   |      26 |
+| Invalid energy usage     |      12 |
+| Out-of-range temperature |       8 |
+| Total                    |      46 |
 
 ### Deduplication
 
@@ -204,6 +218,64 @@ Observed results:
 
 The Gold notebook creates analytics-ready Delta tables from
 validated Silver telemetry.
+
+## Historical Data Quality Monitoring
+
+PulseGrid persists run-level data quality metrics in a
+dedicated Delta table, enabling historical analysis and
+operational monitoring.
+
+### Quality Metrics Persistence
+
+The pipeline records run identifiers, execution timestamps,
+record counts, acceptance rates, rejection rates, duplicate
+rates, and reconciliation metrics.
+
+Delta MERGE supports repeatable metrics persistence when
+the same stable run identifier is reused.
+
+### Quality Thresholds
+
+| Metric              | Configured Threshold | Observed Result | Status  |
+| ------------------- | -------------------: | --------------: | ------- |
+| Acceptance rate     |               >= 85% |          88.44% | PASSED  |
+| Rejection rate      |                <= 5% |           6.04% | WARNING |
+| Duplicate rate      |                <= 5% |           5.52% | WARNING |
+| Reconciliation rate |                 100% |            100% | PASSED  |
+
+### Pipeline Health Classification
+
+Overall pipeline health follows the severity hierarchy:
+
+FAILED > WARNING > UNKNOWN > HEALTHY
+
+The observed pipeline health is WARNING because rejection
+and duplicate rates exceed their configured thresholds.
+
+Successful pipeline validation does not necessarily imply
+that incoming data meets all quality expectations.
+
+### Historical Trend Analysis
+
+Spark window functions and LAG compare consecutive pipeline
+runs to calculate percentage-point changes in:
+
+- Acceptance rate
+- Rejection rate
+- Duplicate rate
+
+The first recorded run has null previous values because
+no earlier execution exists for comparison.
+
+### Monitoring Integrity Checks
+
+The monitoring notebook verifies:
+
+- No duplicate pipeline run identifiers
+- Exactly one latest pipeline run
+- Consistent historical record counts during trend analysis
+
+All three implemented monitoring checks passed.
 
 ### Location Metrics
 
@@ -349,11 +421,30 @@ data rather than incrementally appended.
 This supports repeatable logical results when source data
 and processing rules remain unchanged.
 
+### Validation and Monitoring Separation
+
+Pipeline validation verifies processing correctness and
+source-to-target reconciliation.
+
+Data quality monitoring evaluates whether incoming data
+meets configurable operational expectations.
+
+Separating these concerns allows quality warnings to be
+identified without incorrectly classifying successful
+pipeline processing as a failure.
+
+### Run-Level Metrics Persistence
+
+Delta MERGE prevents duplicate quality-metrics records
+when a stable run identifier is reused.
+
 ## Current Limitations
 
 - Uses simulated rather than live device telemetry.
 - Bronze ingestion is an initial batch load.
-- Incremental processing and Delta MERGE are not implemented.
+- Quality thresholds are configurable project defaults rather than empirically established production thresholds.
+- Historical trend analysis uses an unpartitioned Spark window, which may become a performance bottleneck as run history grows.
+- Monitoring warnings do not automatically trigger external notifications.
 - Notebooks are executed manually.
 - Multiple table writes are separate transactions.
 - Validation does not automatically prevent downstream publication.
@@ -367,7 +458,9 @@ and processing rules remain unchanged.
 - Delta MERGE-based Silver processing
 - Structured Streaming and checkpointing
 - Workflow orchestration and failure notifications
-- Automated cloud data quality checks
+- Scheduled data quality monitoring and automated alerting
+- Scalable historical quality trend analysis
+- Data quality threshold calibration
 - Validated table publication workflows
 - Exact source filename lineage
 - Device inventory integration
